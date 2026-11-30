@@ -128,7 +128,7 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
                         return@launch
                     }
                     val payload = DataBackupManager.parseJson(jsonString)
-                    if (payload.plans.isEmpty() && payload.expenses.isEmpty() && payload.preferences == null) {
+                    if (payload.plans.isEmpty() && payload.expenses.isEmpty() && payload.preferences == null && payload.checkIns.isEmpty() && payload.budgets.isEmpty()) {
                         Toast.makeText(context, "File cadangan tidak memuat data yang valid.", Toast.LENGTH_LONG).show()
                         return@launch
                     }
@@ -511,9 +511,10 @@ private fun ImportConfirmDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                val budgetSummary = if (payload.budgets.isNotEmpty()) ", dan ${payload.budgets.size} budget bulanan" else ""
+                val budgetSummary = if (payload.budgets.isNotEmpty()) ", ${payload.budgets.size} budget bulanan" else ""
+                val checkInSummary = if (payload.checkIns.isNotEmpty()) ", dan ${payload.checkIns.size} check-in harian" else ""
                 Text(
-                    text = "Ditemukan ${payload.plans.size} plan, ${payload.expenses.size} pengeluaran$budgetSummary dalam file cadangan.",
+                    text = "Ditemukan ${payload.plans.size} plan, ${payload.expenses.size} pengeluaran$budgetSummary$checkInSummary dalam file cadangan.",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )

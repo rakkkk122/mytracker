@@ -125,6 +125,7 @@ fun DashboardScreen(
     val allExpenses by moneyViewModel.allExpensesUiState.collectAsState()
     val todayCheckIn by checkInViewModel.todayCheckIn.collectAsState()
     val checkInPlans by checkInViewModel.todayPlans.collectAsState()
+    val allCheckIns by checkInViewModel.allCheckInsMap.collectAsState()
 
     var showCheckInBottomSheet by remember { mutableStateOf(initialOpenCheckIn) }
 
@@ -295,7 +296,9 @@ fun DashboardScreen(
             item {
                 SmartDailyCheckInBanner(
                     checkIn = todayCheckIn,
-                    onOpenCheckIn = { showCheckInBottomSheet = true }
+                    allCheckIns = allCheckIns,
+                    onOpenCheckIn = { showCheckInBottomSheet = true },
+                    onQuickNoSpend = { checkInViewModel.markTodayNoSpendDay() }
                 )
             }
 
@@ -431,6 +434,7 @@ fun DashboardScreen(
     if (showCheckInBottomSheet) {
         SmartDailyCheckInBottomSheet(
             checkIn = todayCheckIn,
+            allCheckIns = allCheckIns,
             todayPlans = checkInPlans,
             onTogglePlan = { checkInViewModel.togglePlanCompletion(it) },
             onSubmit = { isNoSpend, mood, note, newExpense, imageUri ->
