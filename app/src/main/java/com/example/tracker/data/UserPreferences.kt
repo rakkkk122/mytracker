@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -91,6 +92,40 @@ class UserPreferences(private val context: Context) {
         return Triple(enabled, hour, minute)
     }
 
+    // --- DataStore untuk Inactivity Reminder (Pengingat Inaktivitas) ---
+    val inactivityReminderEnabledFlow: Flow<Boolean> = context.applicationContext.reminderDataStore.data.map { preferences ->
+        preferences[KEY_INACTIVITY_REMINDER_ENABLED] ?: true
+    }
+
+    suspend fun setInactivityReminderEnabled(enabled: Boolean) {
+        context.applicationContext.reminderDataStore.edit { preferences ->
+            preferences[KEY_INACTIVITY_REMINDER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun recordAppOpen() {
+        context.applicationContext.reminderDataStore.edit { preferences ->
+            preferences[KEY_LAST_APP_OPEN_TIMESTAMP] = System.currentTimeMillis()
+            preferences[KEY_LAST_NOTIFIED_INACTIVITY_DAYS] = 0
+        }
+    }
+
+    suspend fun getLastAppOpenTimestamp(): Long {
+        val prefs = context.applicationContext.reminderDataStore.data.first()
+        return prefs[KEY_LAST_APP_OPEN_TIMESTAMP] ?: System.currentTimeMillis()
+    }
+
+    suspend fun getLastNotifiedInactivityDays(): Int {
+        val prefs = context.applicationContext.reminderDataStore.data.first()
+        return prefs[KEY_LAST_NOTIFIED_INACTIVITY_DAYS] ?: 0
+    }
+
+    suspend fun setLastNotifiedInactivityDays(days: Int) {
+        context.applicationContext.reminderDataStore.edit { preferences ->
+            preferences[KEY_LAST_NOTIFIED_INACTIVITY_DAYS] = days
+        }
+    }
+
     fun getBudgetForMonth(yearMonth: YearMonth): Budget {
         val key = "budget_${yearMonth.year}_${yearMonth.monthValue}"
         val amountStr = prefs.getString(key, null)
@@ -162,5 +197,9 @@ class UserPreferences(private val context: Context) {
         val KEY_DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
         val KEY_DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
         val KEY_DAILY_REMINDER_MINUTE = intPreferencesKey("daily_reminder_minute")
+
+        val KEY_INACTIVITY_REMINDER_ENABLED = booleanPreferencesKey("inactivity_reminder_enabled")
+        val KEY_LAST_APP_OPEN_TIMESTAMP = longPreferencesKey("last_app_open_timestamp")
+        val KEY_LAST_NOTIFIED_INACTIVITY_DAYS = intPreferencesKey("last_notified_inactivity_days")
     }
 }

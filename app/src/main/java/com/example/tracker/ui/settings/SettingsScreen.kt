@@ -26,6 +26,9 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -41,6 +44,7 @@ import com.example.tracker.data.UserPreferences
 import com.example.tracker.reminder.AlarmPermissionUtils
 import com.example.tracker.reminder.AlarmTones
 import com.example.tracker.reminder.AndroidAlarmScheduler
+import com.example.tracker.reminder.InactivityReminderScheduler
 import com.example.tracker.reminder.SmartDailyReminderWorker
 import com.example.tracker.reminder.SmartReminderScheduler
 import com.example.tracker.ui.common.rememberTonePicker
@@ -69,6 +73,8 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
     val dailyReminderHour by prefs.dailyReminderHourFlow.collectAsState(initial = 20)
     val dailyReminderMinute by prefs.dailyReminderMinuteFlow.collectAsState(initial = 30)
 
+    val inactivityReminderEnabled by prefs.inactivityReminderEnabledFlow.collectAsState(initial = true)
+
     var showTimePickerModal by remember { mutableStateOf(false) }
 
     var hasNotificationPerm by remember {
@@ -76,6 +82,20 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
     }
     var canScheduleExact by remember {
         mutableStateOf(AlarmPermissionUtils.canScheduleExactAlarms(context))
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPerm = AlarmPermissionUtils.hasNotificationPermission(context)
+                canScheduleExact = AlarmPermissionUtils.canScheduleExactAlarms(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -231,6 +251,60 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
                 title = "Aturan Pintar (Smart Skip)",
                 subtitle = "Notifikasi otomatis di-skip jika Anda sudah check-in, mencatat pengeluaran, No-Spend Day, atau menyelesaikan habit hari ini.",
                 onClick = {}
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        // Fitur Baru: Pengingat Keaktifan (Inactivity Picture Reminder)
+        SettingsGroup(title = "Pengingat Keaktifan (Notifikasi Gambar)") {
+            SettingRow(
+                icon = Icons.Default.NotificationsActive,
+                title = "Notifikasi saat Inaktif",
+                subtitle = "Notifikasi gambar otomatis jika belum buka app (1, 4, 7, 14, 30, 45, 60, 90 hari)",
+                trailing = {
+                    Switch(
+                        checked = inactivityReminderEnabled,
+                        onCheckedChange = { isChecked ->
+                            coroutineScope.launch {
+                                prefs.setInactivityReminderEnabled(isChecked)
+                                if (isChecked) {
+                                    InactivityReminderScheduler.schedule(context)
+                                    Toast.makeText(context, "Pengingat inaktivitas aktif", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    InactivityReminderScheduler.cancel(context)
+                                    Toast.makeText(context, "Pengingat inaktivitas dinonaktifkan", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    )
+                },
+                onClick = {
+                    val target = !inactivityReminderEnabled
+                    coroutineScope.launch {
+                        prefs.setInactivityReminderEnabled(target)
+                        if (target) {
+                            InactivityReminderScheduler.schedule(context)
+                        } else {
+                            InactivityReminderScheduler.cancel(context)
+                        }
+                    }
+                }
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            SettingRow(
+                icon = Icons.Default.PlayArrow,
+                title = "Uji Coba Notifikasi Gambar Inaktivitas",
+                subtitle = "Tampilkan notifikasi bertema gambar (7 hari absen) secara instan",
+                enabled = inactivityReminderEnabled,
+                onClick = {
+                    InactivityReminderScheduler.triggerTestNotification(context, days = 7)
+                    Toast.makeText(
+                        context,
+                        "Notifikasi gambar uji coba dikirimkan ke status bar!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             )
         }
 

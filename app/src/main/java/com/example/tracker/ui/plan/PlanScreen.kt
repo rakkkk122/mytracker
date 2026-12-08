@@ -60,12 +60,16 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -133,10 +137,28 @@ fun PlanScreen(
         mutableStateOf(AlarmPermissionUtils.canScheduleExactAlarms(context))
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = AlarmPermissionUtils.hasNotificationPermission(context)
+                canScheduleExact = AlarmPermissionUtils.canScheduleExactAlarms(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     val requestNotifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasNotificationPermission = granted
+    ) { _ ->
+        hasNotificationPermission = AlarmPermissionUtils.hasNotificationPermission(context)
+        canScheduleExact = AlarmPermissionUtils.canScheduleExactAlarms(context)
+        if (!hasNotificationPermission) {
+            AlarmPermissionUtils.openNotificationSettings(context)
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -200,7 +222,16 @@ fun PlanScreen(
                                 Button(
                                     onClick = {
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                            requestNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            val isGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                                                context,
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+                                            if (!isGranted) {
+                                                requestNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                AlarmPermissionUtils.openNotificationSettings(context)
+                                            }
                                         } else {
                                             AlarmPermissionUtils.openNotificationSettings(context)
                                         }

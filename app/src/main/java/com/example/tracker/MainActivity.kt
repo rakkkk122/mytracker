@@ -34,6 +34,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.example.tracker.data.UserPreferences
 import com.example.tracker.reminder.AlarmPermissionUtils
 import com.example.tracker.ui.dashboard.DashboardScreen
@@ -107,6 +110,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Catat timestamp waktu terakhir aplikasi dibuka untuk pengingat inaktivitas
+        val userPrefs = UserPreferences(this)
+        lifecycleScope.launch(Dispatchers.IO) {
+            userPrefs.recordAppOpen()
+        }
+
         // Jika izin exact alarm baru saja diberikan, jadwalkan ulang semua alarm aktif
         if (AlarmPermissionUtils.canScheduleExactAlarms(this)) {
             AlarmPermissionUtils.rescheduleAllActiveAlarms(this)

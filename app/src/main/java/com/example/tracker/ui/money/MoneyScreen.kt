@@ -3,6 +3,7 @@ package com.example.tracker.ui.money
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -1308,6 +1309,7 @@ private fun MonthlyBudgetCard(
         label = "budgetCardArrow"
     )
 
+    val isDark = isSystemInDarkTheme()
     val hasBudget = budget.amount > 0
     val ratio = if (hasBudget) (monthTotal / budget.amount).coerceIn(0.0, 1.0).toFloat() else 0f
     val pct = if (hasBudget) ((monthTotal / budget.amount) * 100).toInt() else 0
@@ -1317,7 +1319,7 @@ private fun MonthlyBudgetCard(
 
     val progressColor = when {
         isOverBudget -> colors.error
-        isNearBudget -> Color(0xFFE65100)
+        isNearBudget -> if (isDark) Color(0xFFFFB74D) else Color(0xFFE65100)
         else -> colors.primary
     }
 
@@ -1328,8 +1330,8 @@ private fun MonthlyBudgetCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = when {
-                isOverBudget -> colors.errorContainer.copy(alpha = 0.5f)
-                isNearBudget -> Color(0xFFFFF3E0)
+                isOverBudget -> if (isDark) colors.errorContainer.copy(alpha = 0.35f) else colors.errorContainer.copy(alpha = 0.5f)
+                isNearBudget -> if (isDark) Color(0xFF3E1F00) else Color(0xFFFFF3E0)
                 else -> colors.surfaceContainer
             }
         )
@@ -1363,17 +1365,28 @@ private fun MonthlyBudgetCard(
                         Text(
                             text = "Budget $monthName",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = when {
+                                isNearBudget && !isDark -> Color(0xFF4A2800)
+                                else -> colors.onSurface
+                            }
                         )
                         Text(
                             text = "Periode: $dateRangeStr",
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant
+                            color = when {
+                                isNearBudget && !isDark -> Color(0xFF7A4300)
+                                else -> colors.onSurfaceVariant
+                            }
                         )
                     }
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = if (expanded) "Minimize Budget" else "Perluas Budget",
+                        tint = when {
+                            isNearBudget && !isDark -> Color(0xFF4A2800)
+                            else -> colors.onSurface
+                        },
                         modifier = Modifier
                             .size(20.dp)
                             .rotate(arrowRotation)
@@ -1388,12 +1401,14 @@ private fun MonthlyBudgetCard(
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = null,
+                        tint = progressColor,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = if (hasBudget) "Edit Budget" else "Atur Budget",
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelMedium,
+                        color = progressColor
                     )
                 }
             }
@@ -1410,7 +1425,10 @@ private fun MonthlyBudgetCard(
                             text = "${formatRupiah(monthTotal)} / ${formatRupiah(budget.amount)} ($pct%)",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = colors.onSurfaceVariant
+                            color = when {
+                                isNearBudget && !isDark -> Color(0xFF7A4300)
+                                else -> colors.onSurfaceVariant
+                            }
                         )
                         if (isOverBudget) {
                             Text(
@@ -1423,7 +1441,7 @@ private fun MonthlyBudgetCard(
                             Text(
                                 text = "⚠️ Hampir Habis",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFE65100),
+                                color = if (isDark) Color(0xFFFFB74D) else Color(0xFFE65100),
                                 fontWeight = FontWeight.Bold
                             )
                         } else {
@@ -1455,12 +1473,19 @@ private fun MonthlyBudgetCard(
                             Text(
                                 text = "Terpakai: ${formatRupiah(monthTotal)}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
+                                color = when {
+                                    isNearBudget && !isDark -> Color(0xFF7A4300)
+                                    else -> colors.onSurfaceVariant
+                                }
                             )
                             Text(
                                 text = "Budget: ${formatRupiah(budget.amount)}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = when {
+                                    isNearBudget && !isDark -> Color(0xFF4A2800)
+                                    else -> colors.onSurface
+                                }
                             )
                         }
 
@@ -1483,7 +1508,7 @@ private fun MonthlyBudgetCard(
                             .height(8.dp)
                             .clip(CircleShape),
                         color = progressColor,
-                        trackColor = colors.surfaceContainerHighest
+                        trackColor = if (isNearBudget && !isDark) Color(0xFFFFE0B2) else colors.surfaceContainerHighest
                     )
 
                     Spacer(Modifier.height(8.dp))

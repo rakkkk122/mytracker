@@ -8,6 +8,8 @@ import com.example.tracker.data.AppContainer
 import com.example.tracker.data.AppDataContainer
 import com.example.tracker.data.UserPreferences
 import com.example.tracker.reminder.AlarmTones
+import com.example.tracker.reminder.InactivityReminderScheduler
+import com.example.tracker.reminder.InactivityReminderWorker
 import com.example.tracker.reminder.SmartDailyReminderWorker
 import com.example.tracker.reminder.SmartReminderScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +24,7 @@ class TrackerApplication : Application() {
         container = AppDataContainer(this)
         setupNotificationChannels()
         initSmartDailyReminder()
+        initInactivityReminder()
     }
 
     private fun setupNotificationChannels() {
@@ -44,6 +47,17 @@ class TrackerApplication : Application() {
                 enableVibration(true)
             }
             notificationManager.createNotificationChannel(smartReminderChannel)
+
+            // Inisialisasi channel untuk Inactivity Reminder (Notifikasi Gambar)
+            val inactivityChannel = android.app.NotificationChannel(
+                InactivityReminderWorker.CHANNEL_ID,
+                "Pengingat Keaktifan Aplikasi",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Notifikasi bertema gambar saat pengguna lama tidak mengecek aplikasi"
+                enableVibration(true)
+            }
+            notificationManager.createNotificationChannel(inactivityChannel)
         }
     }
 
@@ -55,5 +69,9 @@ class TrackerApplication : Application() {
                 SmartReminderScheduler.scheduleNext(this@TrackerApplication, hour, minute)
             }
         }
+    }
+
+    private fun initInactivityReminder() {
+        InactivityReminderScheduler.schedule(this)
     }
 }
