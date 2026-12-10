@@ -1,6 +1,8 @@
 package com.example.tracker.ui.settings
 
-import android.app.TimePickerDialog
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,8 +17,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -67,6 +71,9 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
     var defaultTone by remember { mutableStateOf(prefs.defaultAlarmTone) }
     var darkMode by remember { mutableStateOf(prefs.darkMode) }
     var themeColor by remember { mutableStateOf(prefs.themeColor) }
+    var workoutUrl by remember { mutableStateOf(prefs.workoutUrl) }
+    var showWorkoutUrlDialog by remember { mutableStateOf(false) }
+    var showClearCacheDialog by remember { mutableStateOf(false) }
 
     // Smart Daily Reminder states from DataStore
     val dailyReminderEnabled by prefs.dailyReminderEnabledFlow.collectAsState(initial = true)
@@ -406,6 +413,24 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
 
         Spacer(Modifier.height(24.dp))
 
+        SettingsGroup(title = "Web Workout") {
+            SettingRow(
+                icon = Icons.Default.FitnessCenter,
+                title = "Link Web Workout",
+                subtitle = workoutUrl,
+                onClick = { showWorkoutUrlDialog = true }
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            SettingRow(
+                icon = Icons.Default.Delete,
+                title = "Hapus Cache & Cookie Web",
+                subtitle = "Bersihkan data cache, cookie, dan penyimpanan lokal WebView",
+                onClick = { showClearCacheDialog = true }
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+
         SettingsGroup(title = "Tampilan") {
             SettingRow(
                 icon = Icons.Default.Palette,
@@ -563,6 +588,105 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
                 }
             }
         )
+    }
+
+    if (showWorkoutUrlDialog) {
+        var inputUrl by remember { mutableStateOf(workoutUrl) }
+        AlertDialog(
+            onDismissRequest = { showWorkoutUrlDialog = false },
+            title = { Text("Ubah Link Web Workout") },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Masukkan URL situs workout yang ingin diakses pada menu Workout:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = inputUrl,
+                        onValueChange = { inputUrl = it },
+                        label = { Text("URL Web Workout") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = {
+                            inputUrl = UserPreferences.DEFAULT_WORKOUT_URL
+                        },
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text("Reset Default")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        var formattedUrl = inputUrl.trim()
+                        if (formattedUrl.isNotBlank() && !formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
+                            formattedUrl = "https://$formattedUrl"
+                        }
+                        if (formattedUrl.isBlank()) {
+                            formattedUrl = UserPreferences.DEFAULT_WORKOUT_URL
+                        }
+                        workoutUrl = formattedUrl
+                        prefs.workoutUrl = formattedUrl
+                        showWorkoutUrlDialog = false
+                        Toast.makeText(context, "Link Web Workout berhasil diperbarui", Toast.LENGTH_SHORT).show()
+                    }
+                ) {
+                    Text("Simpan")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWorkoutUrlDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    if (showClearCacheDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearCacheDialog = false },
+            title = { Text("Hapus Cache & Cookie Web") },
+            text = {
+                Text("Apakah Anda yakin ingin menghapus semua data cache, cookie, dan penyimpanan lokal yang tersimpan untuk WebView?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        clearWebViewCacheAndCookies(context)
+                        showClearCacheDialog = false
+                        Toast.makeText(context, "Cache dan cookie WebView berhasil dibersihkan!", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearCacheDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+}
+
+private fun clearWebViewCacheAndCookies(context: android.content.Context) {
+    runCatching {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        WebStorage.getInstance().deleteAllData()
+        val tempWebView = WebView(context.applicationContext)
+        tempWebView.clearCache(true)
+        tempWebView.clearHistory()
+        tempWebView.destroy()
     }
 }
 

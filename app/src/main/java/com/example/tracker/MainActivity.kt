@@ -45,6 +45,7 @@ import com.example.tracker.ui.navigation.TrackerDestination
 import com.example.tracker.ui.navigation.bottomNavItems
 import com.example.tracker.ui.plan.PlanScreen
 import com.example.tracker.ui.settings.SettingsScreen
+import com.example.tracker.ui.workout.WorkoutScreen
 import com.example.tracker.ui.theme.TrackerTheme
 
 class MainActivity : ComponentActivity() {
@@ -185,6 +186,9 @@ fun TrackerApp(
             }
             composable(TrackerDestination.Money.route) {
                 MoneyScreen()
+            }
+            composable(TrackerDestination.Workout.route) {
+                WorkoutScreen()
             }
             composable(TrackerDestination.Settings.route) {
                 SettingsScreen(onThemeChanged = onThemeChanged)

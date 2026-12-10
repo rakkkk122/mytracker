@@ -58,6 +58,10 @@ class UserPreferences(private val context: Context) {
         get() = prefs.getInt(KEY_THEME_COLOR, 0)
         set(value) = prefs.edit().putInt(KEY_THEME_COLOR, value).apply()
 
+    var workoutUrl: String
+        get() = prefs.getString(KEY_WORKOUT_URL, DEFAULT_WORKOUT_URL) ?: DEFAULT_WORKOUT_URL
+        set(value) = prefs.edit().putString(KEY_WORKOUT_URL, value).apply()
+
     // --- DataStore untuk Smart Daily Reminder ---
     val dailyReminderEnabledFlow: Flow<Boolean> = context.applicationContext.reminderDataStore.data.map { preferences ->
         preferences[KEY_DAILY_REMINDER_ENABLED] ?: true
@@ -193,6 +197,9 @@ class UserPreferences(private val context: Context) {
         const val KEY_DEFAULT_TONE = "default_alarm_tone"
         const val KEY_DARK_MODE = "dark_mode"
         const val KEY_THEME_COLOR = "theme_color"
+
+        const val KEY_WORKOUT_URL = "workout_url"
+        const val DEFAULT_WORKOUT_URL = "https://darebee.com/"
 
         val KEY_DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
         val KEY_DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
