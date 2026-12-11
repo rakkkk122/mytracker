@@ -9,6 +9,8 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceResponse
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,6 +51,7 @@ fun WorkoutScreen() {
     var pageTitle by remember { mutableStateOf("") }
     var currentLoadedUrl by remember { mutableStateOf(targetUrl) }
     var hasError by remember { mutableStateOf(false) }
+    var isAdBlockerEnabled by remember { mutableStateOf(prefs.adBlockerEnabled) }
 
     // Intercept tombol kembali jika WebView bisa navigasi ke belakang
     BackHandler(enabled = canGoBack) {
@@ -116,6 +120,23 @@ fun WorkoutScreen() {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "Maju ke halaman berikutnya"
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        val newState = !isAdBlockerEnabled
+                        isAdBlockerEnabled = newState
+                        prefs.adBlockerEnabled = newState
+                        val statusMsg = if (newState) "AdBlocker Ditingkatkan (Aktif)" else "AdBlocker Nonaktif"
+                        Toast.makeText(context, statusMsg, Toast.LENGTH_SHORT).show()
+                        webView?.reload()
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = "Fitur Pemblokir Iklan",
+                        tint = if (isAdBlockerEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                     )
                 }
 
@@ -189,6 +210,17 @@ fun WorkoutScreen() {
                         }
 
                         webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): WebResourceResponse? {
+                                val url = request?.url?.toString()
+                                if (isAdBlockerEnabled && !url.isNullOrBlank() && AdBlocker.isAdUrl(url)) {
+                                    return AdBlocker.createEmptyResource()
+                                }
+                                return super.shouldInterceptRequest(view, request)
+                            }
+
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 isLoading = true
                                 hasError = false
@@ -202,6 +234,9 @@ fun WorkoutScreen() {
                                 url?.let { currentLoadedUrl = it }
                                 canGoBack = view?.canGoBack() == true
                                 canGoForward = view?.canGoForward() == true
+                                if (isAdBlockerEnabled) {
+                                    view?.evaluateJavascript(AdBlocker.HIDE_ADS_JS, null)
+                                }
                             }
 
                             override fun onReceivedError(

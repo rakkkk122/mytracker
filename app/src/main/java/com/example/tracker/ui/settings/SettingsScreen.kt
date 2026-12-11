@@ -72,6 +72,7 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
     var darkMode by remember { mutableStateOf(prefs.darkMode) }
     var themeColor by remember { mutableStateOf(prefs.themeColor) }
     var workoutUrl by remember { mutableStateOf(prefs.workoutUrl) }
+    var adBlockerEnabled by remember { mutableStateOf(prefs.adBlockerEnabled) }
     var showWorkoutUrlDialog by remember { mutableStateOf(false) }
     var showClearCacheDialog by remember { mutableStateOf(false) }
 
@@ -419,6 +420,26 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
                 title = "Link Web Workout",
                 subtitle = workoutUrl,
                 onClick = { showWorkoutUrlDialog = true }
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            SettingRow(
+                icon = Icons.Default.Shield,
+                title = "Blokir Iklan (AdBlocker)",
+                subtitle = "Blokir domain iklan, banner, dan tracker otomatis pada Web Workout",
+                trailing = {
+                    Switch(
+                        checked = adBlockerEnabled,
+                        onCheckedChange = { isChecked ->
+                            adBlockerEnabled = isChecked
+                            prefs.adBlockerEnabled = isChecked
+                        }
+                    )
+                },
+                onClick = {
+                    val newState = !adBlockerEnabled
+                    adBlockerEnabled = newState
+                    prefs.adBlockerEnabled = newState
+                }
             )
             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             SettingRow(

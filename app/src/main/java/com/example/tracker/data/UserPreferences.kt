@@ -62,6 +62,10 @@ class UserPreferences(private val context: Context) {
         get() = prefs.getString(KEY_WORKOUT_URL, DEFAULT_WORKOUT_URL) ?: DEFAULT_WORKOUT_URL
         set(value) = prefs.edit().putString(KEY_WORKOUT_URL, value).apply()
 
+    var adBlockerEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AD_BLOCKER_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_AD_BLOCKER_ENABLED, value).apply()
+
     // --- DataStore untuk Smart Daily Reminder ---
     val dailyReminderEnabledFlow: Flow<Boolean> = context.applicationContext.reminderDataStore.data.map { preferences ->
         preferences[KEY_DAILY_REMINDER_ENABLED] ?: true
@@ -200,6 +204,7 @@ class UserPreferences(private val context: Context) {
 
         const val KEY_WORKOUT_URL = "workout_url"
         const val DEFAULT_WORKOUT_URL = "https://darebee.com/"
+        const val KEY_AD_BLOCKER_ENABLED = "ad_blocker_enabled"
 
         val KEY_DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
         val KEY_DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
