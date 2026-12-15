@@ -88,6 +88,16 @@ class PlanViewModel(
                 initialValue = emptyMap()
             )
 
+    /** Data statistik dan grafik plan (harian, perminggu, perbulan, waktu). */
+    val analyticsData: StateFlow<PlanAnalyticsData> =
+        planRepository.getAllPlansStream()
+            .map { computePlanAnalytics(it, zone) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = computePlanAnalytics(emptyList(), zone)
+            )
+
     fun selectDate(date: LocalDate) {
         _selectedDate.value = date
         _visibleMonth.value = YearMonth.from(date)

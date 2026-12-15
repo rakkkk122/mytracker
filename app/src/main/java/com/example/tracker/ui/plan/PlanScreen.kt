@@ -115,6 +115,7 @@ data class NewPlanInput(
     val imageUri: Uri?
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlanScreen(
     viewModel: PlanViewModel = viewModel(factory = PlanViewModel.Factory),
@@ -126,8 +127,10 @@ fun PlanScreen(
     val plans by viewModel.plansForSelectedDate.collectAsState()
     val planCounts by viewModel.planCountByDate.collectAsState()
     val allCheckIns by checkInViewModel.allCheckInsMap.collectAsState()
+    val analyticsData by viewModel.analyticsData.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var showAnalyticsBottomSheet by remember { mutableStateOf(false) }
     var planToCopy by remember { mutableStateOf<Plan?>(null) }
 
     var hasNotificationPermission by remember {
@@ -272,7 +275,15 @@ fun PlanScreen(
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(10.dp))
+
+            PlanAnalyticsCard(
+                analyticsData = analyticsData,
+                onClick = { showAnalyticsBottomSheet = true },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+
+            Spacer(Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier
@@ -301,15 +312,20 @@ fun PlanScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(32.dp),
+                        .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Belum ada plan di hari ini.\nKetuk Tambah plan untuk membuat yang pertama.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Text(
+                            text = "Belum ada plan di hari ini.\nKetuk Tambah plan untuk membuat yang pertama.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             } else {
                 LazyColumn(
@@ -328,6 +344,13 @@ fun PlanScreen(
                 }
             }
         }
+    }
+
+    if (showAnalyticsBottomSheet) {
+        PlanAnalyticsBottomSheet(
+            analyticsData = analyticsData,
+            onDismiss = { showAnalyticsBottomSheet = false }
+        )
     }
 
     if (showAddDialog) {
