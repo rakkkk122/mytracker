@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
@@ -55,7 +56,11 @@ import com.example.tracker.ui.common.rememberTonePicker
 import com.example.tracker.ui.theme.EmeraldPrimary
 import com.example.tracker.ui.theme.IndigoPrimary
 import com.example.tracker.ui.theme.RosePrimary
+import com.example.tracker.updater.AppUpdateManager
+import com.example.tracker.updater.ReleaseInfo
+import com.example.tracker.updater.UpdateCheckResult
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -92,12 +97,27 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
         mutableStateOf(AlarmPermissionUtils.canScheduleExactAlarms(context))
     }
 
+    var showDarkModeDialog by remember { mutableStateOf(false) }
+    var showThemeColorDialog by remember { mutableStateOf(false) }
+
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var pendingReleaseInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0) }
+    var downloadedApkFile by remember { mutableStateOf<File?>(null) }
+    var showPermissionPromptDialog by remember { mutableStateOf(false) }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasNotificationPerm = AlarmPermissionUtils.hasNotificationPermission(context)
                 canScheduleExact = AlarmPermissionUtils.canScheduleExactAlarms(context)
+                val file = downloadedApkFile
+                if (file != null && file.exists() && AppUpdateManager.canInstallPackages(context)) {
+                    AppUpdateManager.installApk(context, file)
+                    downloadedApkFile = null
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -110,9 +130,6 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
         hasNotificationPerm = AlarmPermissionUtils.hasNotificationPermission(context)
         canScheduleExact = AlarmPermissionUtils.canScheduleExactAlarms(context)
     }
-
-    var showDarkModeDialog by remember { mutableStateOf(false) }
-    var showThemeColorDialog by remember { mutableStateOf(false) }
 
     var isProcessingBackup by remember { mutableStateOf(false) }
     var pendingBackupPayload by remember { mutableStateOf<BackupPayload?>(null) }
@@ -468,6 +485,39 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
             )
         }
 
+        Spacer(Modifier.height(24.dp))
+
+        SettingsGroup(title = "Pembaruan Aplikasi") {
+            SettingRow(
+                icon = Icons.Default.SystemUpdate,
+                title = "Periksa Pembaruan",
+                subtitle = if (isCheckingUpdate) "Memeriksa pembaruan di GitHub..." else "Cek apakah ada versi baru di GitHub Releases",
+                enabled = !isCheckingUpdate && !isDownloadingUpdate,
+                trailing = {
+                    if (isCheckingUpdate) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                    }
+                },
+                onClick = {
+                    coroutineScope.launch {
+                        isCheckingUpdate = true
+                        when (val result = AppUpdateManager.checkForUpdate()) {
+                            is UpdateCheckResult.NewUpdateAvailable -> {
+                                pendingReleaseInfo = result.releaseInfo
+                            }
+                            is UpdateCheckResult.NoUpdateAvailable -> {
+                                Toast.makeText(context, "Aplikasi Anda sudah menggunakan versi terbaru.", Toast.LENGTH_SHORT).show()
+                            }
+                            is UpdateCheckResult.Error -> {
+                                Toast.makeText(context, "Gagal memeriksa pembaruan: ${result.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        isCheckingUpdate = false
+                    }
+                }
+            )
+        }
+
         Spacer(Modifier.height(32.dp))
 
         Text(
@@ -692,6 +742,125 @@ fun SettingsScreen(onThemeChanged: () -> Unit = {}) {
             },
             dismissButton = {
                 TextButton(onClick = { showClearCacheDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    // Dialog Konfirmasi Pembaruan Aplikasi (Release Updates)
+    val releaseInfo = pendingReleaseInfo
+    if (releaseInfo != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isDownloadingUpdate) {
+                    pendingReleaseInfo = null
+                }
+            },
+            title = {
+                Text("Pembaruan Tersedia (${releaseInfo.tagName})")
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Versi baru telah dirilis di GitHub. Apakah Anda ingin mengunduh dan memasangnya sekarang?",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    HorizontalDivider()
+                    Text(
+                        text = "Catatan Rilis:",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = releaseInfo.body.ifBlank { "Tidak ada rincian catatan rilis." },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (isDownloadingUpdate) {
+                        HorizontalDivider()
+                        Text(
+                            text = "Mengunduh APK... $downloadProgress%",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        LinearProgressIndicator(
+                            progress = { downloadProgress / 100f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isDownloadingUpdate,
+                    onClick = {
+                        coroutineScope.launch {
+                            try {
+                                isDownloadingUpdate = true
+                                downloadProgress = 0
+                                val apkFile = AppUpdateManager.downloadApk(
+                                    context = context,
+                                    downloadUrl = releaseInfo.downloadUrl,
+                                    onProgress = { progress ->
+                                        downloadProgress = progress
+                                    }
+                                )
+                                downloadedApkFile = apkFile
+                                pendingReleaseInfo = null
+                                isDownloadingUpdate = false
+
+                                if (!AppUpdateManager.canInstallPackages(context)) {
+                                    showPermissionPromptDialog = true
+                                } else {
+                                    AppUpdateManager.installApk(context, apkFile)
+                                }
+                            } catch (e: Exception) {
+                                isDownloadingUpdate = false
+                                Toast.makeText(
+                                    context,
+                                    "Gagal mengunduh pembaruan: ${e.localizedMessage}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (isDownloadingUpdate) "Mengunduh..." else "Unduh & Pasang")
+                }
+            },
+            dismissButton = {
+                if (!isDownloadingUpdate) {
+                    TextButton(onClick = { pendingReleaseInfo = null }) {
+                        Text("Nanti")
+                    }
+                }
+            }
+        )
+    }
+
+    if (showPermissionPromptDialog) {
+        AlertDialog(
+            onDismissRequest = { showPermissionPromptDialog = false },
+            title = { Text("Izin Pemasangan Diperlukan") },
+            text = {
+                Text("Untuk memasang pembaruan, izinkan aplikasi ini menginstall aplikasi dari sumber tidak dikenal di Pengaturan Sistem.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPermissionPromptDialog = false
+                        AppUpdateManager.openInstallPermissionSettings(context)
+                    }
+                ) {
+                    Text("Buka Pengaturan")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPermissionPromptDialog = false }) {
                     Text("Batal")
                 }
             }
