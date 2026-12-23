@@ -30,10 +30,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -70,6 +73,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -337,7 +342,8 @@ fun PlanScreen(
                         PlanCard(
                             plan = plan,
                             onDelete = { viewModel.deletePlan(plan) },
-                            onToggle = { viewModel.togglePlanCompletion(plan) },
+                            onToggleStart = { viewModel.togglePlanStart(plan) },
+                            onToggleCompletion = { viewModel.togglePlanCompletion(plan) },
                             onCopy = { planToCopy = plan }
                         )
                     }
@@ -588,10 +594,312 @@ private fun DayCell(
 }
 
 @Composable
-fun PlanCard(plan: Plan, onDelete: () -> Unit, onToggle: () -> Unit, onCopy: () -> Unit) {
-    val zone = ZoneId.systemDefault()
-    val start = Instant.ofEpochMilli(plan.startTime).atZone(zone).toLocalTime()
-    val end = start.plusMinutes(plan.durationMinutes.toLong())
+fun PlanDeliveryProgressIndicator(
+    plan: Plan,
+    onToggleStart: () -> Unit,
+    onToggleCompletion: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+
+    // Update 'now' setiap 1 detik saat status started agar animasi/progres berjalan live
+    LaunchedEffect(plan.isStarted, plan.isCompleted) {
+        if (plan.isStarted && !plan.isCompleted) {
+            while (isActive) {
+                now = LocalDateTime.now()
+                delay(1000L)
+            }
+        }
+    }
+
+    val zone = remember { ZoneId.systemDefault() }
+    val start = remember(plan.startTime) {
+        Instant.ofEpochMilli(plan.startTime).atZone(zone).toLocalTime()
+    }
+    val end = remember(plan.startTime, plan.durationMinutes) {
+        start.plusMinutes(plan.durationMinutes.toLong())
+    }
+
+    val planStartDateTime = remember(plan.startTime) {
+        Instant.ofEpochMilli(plan.startTime).atZone(zone).toLocalDateTime()
+    }
+    val planEndDateTime = remember(planStartDateTime, plan.durationMinutes) {
+        planStartDateTime.plusMinutes(plan.durationMinutes.toLong())
+    }
+
+    // Auto-complete ketika waktu selesai tiba
+    LaunchedEffect(now, plan.isStarted, plan.isCompleted) {
+        if (plan.isStarted && !plan.isCompleted && now.isAfter(planEndDateTime)) {
+            onToggleCompletion()
+        }
+    }
+
+    val totalSeconds = remember(planStartDateTime, planEndDateTime) {
+        Duration.between(planStartDateTime, planEndDateTime).seconds.coerceAtLeast(1)
+    }
+    val elapsedSeconds = Duration.between(planStartDateTime, now).seconds
+
+    // Menghitung keterlambatan saat menekan tombol Start (Late Start)
+    val isLateStart = remember(now, planStartDateTime) {
+        now.isAfter(planStartDateTime)
+    }
+    val lateStartMinutes = remember(now, planStartDateTime) {
+        if (isLateStart) Duration.between(planStartDateTime, now).toMinutes() else 0L
+    }
+
+    val progressFraction: Float = when {
+        plan.isCompleted -> 1.0f
+        !plan.isStarted -> 0.0f
+        now.isAfter(planEndDateTime) -> 1.0f
+        now.isBefore(planStartDateTime) -> 0.05f
+        else -> (elapsedSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0.05f, 0.95f)
+    }
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val successColor = Color(0xFF10B981) // Hijau khas Gojek/Grab delivery
+    val inactiveColor = MaterialTheme.colorScheme.outlineVariant
+
+    val activeColor = when {
+        plan.isCompleted -> successColor
+        plan.isStarted -> primaryColor
+        else -> inactiveColor
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(12.dp)
+    ) {
+        // Label Header Status Delivery/Tracking
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val statusText = when {
+                plan.isCompleted -> "Selesai 🎉"
+                plan.isStarted && progressFraction >= 0.92f -> "Hampir Sampai 🛵"
+                plan.isStarted -> "Sedang Berjalan 🛵 (${(progressFraction * 100).toInt()}%)"
+                else -> "Belum Dimulai"
+            }
+            val statusBg = when {
+                plan.isCompleted -> successColor.copy(alpha = 0.15f)
+                plan.isStarted -> primaryColor.copy(alpha = 0.15f)
+                else -> MaterialTheme.colorScheme.surfaceContainerHighest
+            }
+            val statusContent = when {
+                plan.isCompleted -> successColor
+                plan.isStarted -> primaryColor
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+
+            Text(
+                text = if (plan.isStarted && lateStartMinutes > 0 && !plan.isCompleted) {
+                    "Tracking (Telat ${lateStartMinutes}m)"
+                } else {
+                    "Tracking Pengantaran Plan"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (plan.isStarted && lateStartMinutes > 0 && !plan.isCompleted) {
+                    MaterialTheme.colorScheme.tertiary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                }
+            )
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(statusBg)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = statusContent
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Garis Indikator Progres ala Gojek/Grab
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val totalWidth = this.maxWidth
+            val nodeSize = 24.dp
+            val trackHeight = 4.dp
+
+            // Garis Rel / Track Line
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = nodeSize / 2)
+                    .height(trackHeight)
+                    .clip(RoundedCornerShape(trackHeight / 2))
+                    .background(inactiveColor)
+            ) {
+                if (progressFraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(progressFraction)
+                            .background(activeColor)
+                    )
+                }
+            }
+
+            // Titik Start / Mulai
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(nodeSize)
+                    .clip(CircleShape)
+                    .background(if (plan.isStarted || plan.isCompleted) activeColor else MaterialTheme.colorScheme.surface)
+                    .border(2.dp, if (plan.isStarted || plan.isCompleted) activeColor else inactiveColor, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (plan.isStarted || plan.isCompleted) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Started",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
+            // Ikon Kurir / Motor Berjalan saat status Started (belum Selesai)
+            if (plan.isStarted && !plan.isCompleted) {
+                val courierOffset = (totalWidth - nodeSize) * progressFraction
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = courierOffset)
+                        .size(nodeSize)
+                        .clip(CircleShape)
+                        .background(primaryColor)
+                        .border(1.5.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "🛵",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+
+            // Titik Tujuan / Selesai
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(nodeSize)
+                    .clip(CircleShape)
+                    .background(if (plan.isCompleted) successColor else MaterialTheme.colorScheme.surface)
+                    .border(2.dp, if (plan.isCompleted) successColor else inactiveColor, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (plan.isCompleted) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Completed",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        // Row Centang Start & Selesai
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Centang "Start"
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onToggleStart)
+                    .padding(end = 4.dp)
+            ) {
+                Checkbox(
+                    checked = plan.isStarted,
+                    onCheckedChange = { onToggleStart() },
+                    modifier = Modifier.size(32.dp)
+                )
+                Column {
+                    Text(
+                        text = "Start",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (plan.isStarted) activeColor else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = start.format(TimeFormatter),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Durasi di tengah
+            Text(
+                text = formatDuration(Duration.ofMinutes(plan.durationMinutes.toLong())),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+            )
+
+            // Centang "Selesai"
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onToggleCompletion)
+                    .padding(start = 4.dp)
+            ) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "Selesai",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (plan.isCompleted) successColor else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = end.format(TimeFormatter),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Checkbox(
+                    checked = plan.isCompleted,
+                    onCheckedChange = { onToggleCompletion() },
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun PlanCard(
+    plan: Plan,
+    onDelete: () -> Unit,
+    onToggleStart: () -> Unit,
+    onToggleCompletion: () -> Unit,
+    onCopy: () -> Unit
+) {
     val done = plan.isCompleted
     val colors = MaterialTheme.colorScheme
 
@@ -613,71 +921,55 @@ fun PlanCard(plan: Plan, onDelete: () -> Unit, onToggle: () -> Unit, onCopy: () 
                 )
             }
 
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(14.dp)
             ) {
-                Column(horizontalAlignment = Alignment.Start) {
-                    Text(
-                        text = start.format(TimeFormatter),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (done) colors.onSurfaceVariant else colors.primary
-                    )
-                    Text(
-                        text = end.format(TimeFormatter),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
-                    Text(
-                        text = "(${formatDuration(Duration.ofMinutes(plan.durationMinutes.toLong()))})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = plan.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            textDecoration = if (done) TextDecoration.LineThrough else null,
+                            color = if (done) colors.onSurfaceVariant else colors.onSurface
+                        )
+                        if (plan.location.isNotBlank()) {
+                            Text(
+                                text = "📍 ${plan.location}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                        if (plan.description.isNotBlank()) {
+                            Text(
+                                text = plan.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 2
+                            )
+                        }
+                    }
+
+                    IconButton(onClick = onCopy) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = "Salin plan")
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Default.Delete, contentDescription = "Hapus plan")
+                    }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 14.dp)
-                        .width(3.dp)
-                        .height(44.dp)
-                        .clip(CircleShape)
-                        .background(if (done) colors.outlineVariant else colors.primary)
+                Spacer(Modifier.height(10.dp))
+
+                PlanDeliveryProgressIndicator(
+                    plan = plan,
+                    onToggleStart = onToggleStart,
+                    onToggleCompletion = onToggleCompletion
                 )
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = plan.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        textDecoration = if (done) TextDecoration.LineThrough else null,
-                        color = if (done) colors.onSurfaceVariant else colors.onSurface
-                    )
-                    if (plan.location.isNotBlank()) {
-                        Text(
-                            text = plan.location,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
-                        )
-                    }
-                    if (plan.description.isNotBlank()) {
-                        Text(
-                            text = plan.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 2
-                        )
-                    }
-                }
-
-                Checkbox(checked = done, onCheckedChange = { onToggle() })
-                IconButton(onClick = onCopy) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = "Salin plan")
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "Hapus plan")
-                }
             }
         }
     }

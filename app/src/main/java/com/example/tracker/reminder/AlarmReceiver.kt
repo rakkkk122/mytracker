@@ -16,6 +16,7 @@ import com.example.tracker.TrackerApplication
 import com.example.tracker.data.UserPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class AlarmReceiver : BroadcastReceiver() {
@@ -31,6 +32,7 @@ class AlarmReceiver : BroadcastReceiver() {
             action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         ) {
             AlarmPermissionUtils.rescheduleAllActiveAlarms(context)
+            restoreTracking(context)
             return
         }
 
@@ -43,6 +45,53 @@ class AlarmReceiver : BroadcastReceiver() {
                 notificationManager.cancel(planId)
                 Log.d("AlarmReceiver", "Alarm plan $planId dimatikan oleh user")
             }
+            return
+        }
+
+        // Tangani tombol "Mulai Plan" (Start) dan pembaruan progress berkala
+        if (action == "com.example.tracker.ACTION_START_ALARM" || action == PlanTracker.ACTION_TICK) {
+            val planId = intent.getIntExtra("PLAN_ID", -1)
+            if (planId == -1) return
+            val isStartButton = action == "com.example.tracker.ACTION_START_ALARM"
+            if (isStartButton) {
+                // Hentikan nada alarm
+                context.getSystemService(NotificationManager::class.java).cancel(planId)
+            }
+
+            val pendingResult = goAsync()
+            val planRepository =
+                (context.applicationContext as TrackerApplication).container.planRepository
+
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    var plan = planRepository.getPlanById(planId)
+                    if (plan != null && isStartButton && !plan.isCompleted) {
+                        plan = plan.copy(isStarted = true)
+                        planRepository.updatePlan(plan)
+                    }
+                    when {
+                        plan == null || !plan.isStarted || plan.isCompleted ->
+                            PlanTracker.stop(context, planId)
+                        PlanTracker.isFinished(plan) -> {
+                            // Sama seperti di layar: plan otomatis selesai saat waktunya habis
+                            planRepository.updatePlan(plan.copy(isCompleted = true))
+                            PlanTracker.showFinished(context, plan)
+                        }
+                        else -> PlanTracker.update(context, plan)
+                    }
+                } catch (e: Exception) {
+                    Log.e("AlarmReceiver", "Gagal memperbarui progress plan $planId", e)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+            return
+        }
+
+        // Tombol "Matikan" atau geser pada notifikasi progress
+        if (action == PlanTracker.ACTION_STOP) {
+            val planId = intent.getIntExtra("PLAN_ID", -1)
+            if (planId != -1) PlanTracker.hide(context, planId)
             return
         }
 
@@ -130,6 +179,17 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val startIntent = Intent(context, AlarmReceiver::class.java).apply {
+            this.action = "com.example.tracker.ACTION_START_ALARM"
+            putExtra("PLAN_ID", planId)
+        }
+        val startPendingIntent = PendingIntent.getBroadcast(
+            context,
+            planId + 300000,
+            startIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val vibrationPattern = longArrayOf(0, 500, 200, 500, 200, 500)
         val contentMessage = if (location.isNotBlank()) {
             "Waktunya mulai di $location"
@@ -139,7 +199,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("⏰ $title")
+            .setContentTitle("🛵 Tracker Plan: $title")
             .setContentText(contentMessage)
             .setStyle(NotificationCompat.BigTextStyle().bigText(contentMessage))
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -147,12 +207,11 @@ class AlarmReceiver : BroadcastReceiver() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setSound(soundUri, AudioManager.STREAM_ALARM)
             .setVibrate(vibrationPattern)
-            .setFullScreenIntent(openApp, true)
             .setContentIntent(openApp)
             .setDeleteIntent(dismissPendingIntent)
+            .addAction(android.R.drawable.ic_media_play, "🚀 Mulai", startPendingIntent)
             .addAction(android.R.drawable.checkbox_on_background, "Centang Selesai", completePendingIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Matikan", dismissPendingIntent)
-            .addAction(android.R.drawable.ic_menu_view, "Buka Plan", openApp)
             .setAutoCancel(true)
             .setOngoing(false)
             .setTimeoutAfter(120_000) // Berhenti berdering otomatis setelah 2 menit jika diabaikan
@@ -165,5 +224,31 @@ class AlarmReceiver : BroadcastReceiver() {
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.notify(planId, notification)
         Log.d("AlarmReceiver", "Notifikasi & alarm dibunyikan untuk plan $planId")
+    }
+
+    /** Alarm hilang saat reboot/update app, jadi progress yang aktif dipasang ulang. */
+    private fun restoreTracking(context: Context) {
+        val pendingResult = goAsync()
+        val planRepository =
+            (context.applicationContext as TrackerApplication).container.planRepository
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                planRepository.getAllPlansStream().first()
+                    .filter { it.isStarted && !it.isCompleted }
+                    .forEach { plan ->
+                        if (PlanTracker.isFinished(plan)) {
+                            planRepository.updatePlan(plan.copy(isCompleted = true))
+                            PlanTracker.showFinished(context, plan)
+                        } else {
+                            PlanTracker.update(context, plan)
+                        }
+                    }
+            } catch (e: Exception) {
+                Log.e("AlarmReceiver", "Gagal memulihkan progress", e)
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 }

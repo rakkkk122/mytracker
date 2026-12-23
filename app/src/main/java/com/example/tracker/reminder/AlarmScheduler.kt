@@ -11,6 +11,7 @@ import com.example.tracker.data.Plan
 interface AlarmScheduler {
     fun schedule(plan: Plan)
     fun cancel(plan: Plan)
+    fun startTracking(plan: Plan)
 }
 
 class AndroidAlarmScheduler(private val context: Context) : AlarmScheduler {
@@ -77,7 +78,19 @@ class AndroidAlarmScheduler(private val context: Context) : AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         alarmManager.cancel(pendingIntent)
-        Log.d("AlarmScheduler", "Alarm dibatalkan untuk plan ${plan.id}")
+
+        // Batalkan/dismiss notifikasi yang aktif (alarm atau live tracking) untuk plan ini
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        notificationManager.cancel(plan.id)
+        PlanTracker.stop(context, plan.id)
+        Log.d("AlarmScheduler", "Alarm & notifikasi dibatalkan/dismiss untuk plan ${plan.id}")
+    }
+
+    override fun startTracking(plan: Plan) {
+        // Plan sudah dimulai, alarm pengingatnya tidak diperlukan lagi
+        cancel(plan)
+        // Jika waktunya sudah habis, penyelesaian otomatis ditangani layar plan
+        if (!PlanTracker.isFinished(plan)) PlanTracker.update(context, plan)
     }
 
     private fun canScheduleExact(): Boolean =

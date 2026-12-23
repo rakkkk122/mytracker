@@ -32,6 +32,7 @@ data class BackupPlan(
     val location: String,
     val startTime: Long,
     val durationMinutes: Int,
+    val isStarted: Boolean = false,
     val isCompleted: Boolean,
     val alarmEnabled: Boolean,
     val alarmTone: String?,
@@ -112,6 +113,7 @@ object DataBackupManager {
                     put("location", plan.location)
                     put("startTime", plan.startTime)
                     put("durationMinutes", plan.durationMinutes)
+                    put("isStarted", plan.isStarted)
                     put("isCompleted", plan.isCompleted)
                     put("alarmEnabled", plan.alarmEnabled)
                     put("alarmTone", plan.alarmTone ?: JSONObject.NULL)
@@ -221,6 +223,7 @@ object DataBackupManager {
                     location = obj.optString("location", ""),
                     startTime = obj.optLong("startTime", System.currentTimeMillis()),
                     durationMinutes = obj.optInt("durationMinutes", 30),
+                    isStarted = obj.optBoolean("isStarted", false),
                     isCompleted = obj.optBoolean("isCompleted", false),
                     alarmEnabled = obj.optBoolean("alarmEnabled", true),
                     alarmTone = if (obj.isNull("alarmTone")) null else obj.optString("alarmTone"),
@@ -332,6 +335,7 @@ object DataBackupManager {
                     location = backupPlan.location,
                     startTime = backupPlan.startTime,
                     durationMinutes = backupPlan.durationMinutes,
+                    isStarted = backupPlan.isStarted,
                     isCompleted = backupPlan.isCompleted,
                     alarmEnabled = backupPlan.alarmEnabled,
                     imagePath = savedImagePath,

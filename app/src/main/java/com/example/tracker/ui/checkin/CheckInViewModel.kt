@@ -75,9 +75,26 @@ class CheckInViewModel(
                 initialValue = emptyMap()
             )
 
+    fun togglePlanStart(plan: Plan) {
+        viewModelScope.launch {
+            val newStarted = !plan.isStarted
+            val updated = if (!newStarted && plan.isCompleted) {
+                plan.copy(isStarted = false, isCompleted = false)
+            } else {
+                plan.copy(isStarted = newStarted)
+            }
+            planRepository.updatePlan(updated)
+        }
+    }
+
     fun togglePlanCompletion(plan: Plan) {
         viewModelScope.launch {
-            val updated = plan.copy(isCompleted = !plan.isCompleted)
+            val newCompleted = !plan.isCompleted
+            val updated = if (newCompleted) {
+                plan.copy(isCompleted = true, isStarted = true)
+            } else {
+                plan.copy(isCompleted = false)
+            }
             planRepository.updatePlan(updated)
         }
     }

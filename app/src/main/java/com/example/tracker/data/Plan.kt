@@ -12,6 +12,7 @@ data class Plan(
     val location: String,
     val startTime: Long, // Epoch millis
     val durationMinutes: Int,
+    val isStarted: Boolean = false,
     val isCompleted: Boolean = false,
     val alarmEnabled: Boolean = true,
     val imagePath: String? = null, // Path file gambar di penyimpanan internal aplikasi

@@ -27,7 +27,6 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -146,6 +145,7 @@ class PlanViewModel(
                 id = 0,
                 startTime = newStartTime,
                 imagePath = newImagePath,
+                isStarted = false,
                 isCompleted = false
             )
             val id = planRepository.insertPlan(copiedPlan)
@@ -166,12 +166,38 @@ class PlanViewModel(
         }
     }
 
+    fun togglePlanStart(plan: Plan) {
+        viewModelScope.launch {
+            val newStarted = !plan.isStarted
+            val updatedPlan = if (!newStarted && plan.isCompleted) {
+                plan.copy(isStarted = false, isCompleted = false)
+            } else {
+                plan.copy(isStarted = newStarted)
+            }
+            planRepository.updatePlan(updatedPlan)
+            if (updatedPlan.isStarted && !updatedPlan.isCompleted) {
+                alarmScheduler.startTracking(updatedPlan)
+            } else if (!updatedPlan.isStarted) {
+                // Batal mulai: hapus progress dan pasang lagi alarm jika masih di masa depan
+                alarmScheduler.cancel(updatedPlan)
+                alarmScheduler.schedule(updatedPlan)
+            }
+        }
+    }
+
     fun togglePlanCompletion(plan: Plan) {
         viewModelScope.launch {
-            val updatedPlan = plan.copy(isCompleted = !plan.isCompleted)
+            val newCompleted = !plan.isCompleted
+            val updatedPlan = if (newCompleted) {
+                plan.copy(isCompleted = true, isStarted = true)
+            } else {
+                plan.copy(isCompleted = false)
+            }
             planRepository.updatePlan(updatedPlan)
             if (updatedPlan.isCompleted) {
                 alarmScheduler.cancel(updatedPlan)
+            } else if (updatedPlan.isStarted) {
+                alarmScheduler.startTracking(updatedPlan)
             } else if (updatedPlan.alarmEnabled && updatedPlan.startTime > System.currentTimeMillis()) {
                 // Plan dibuka kembali dan belum lewat waktunya: jadwalkan ulang alarm
                 alarmScheduler.schedule(updatedPlan)

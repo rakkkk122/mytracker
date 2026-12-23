@@ -52,6 +52,7 @@ import com.example.tracker.ui.money.MoneyViewModel
 import com.example.tracker.ui.money.SetBudgetDialog
 import com.example.tracker.ui.money.formatRupiah
 import com.example.tracker.ui.plan.CopyPlanDatePicker
+import com.example.tracker.ui.plan.PlanDeliveryProgressIndicator
 import com.example.tracker.ui.plan.PlanImage
 import androidx.compose.material.icons.filled.Edit
 import com.example.tracker.ui.plan.PlanViewModel
@@ -576,9 +577,13 @@ fun DashboardScreen(
                 planToDelete = plan
                 planDetail = null
             },
+            onToggleStart = {
+                viewModel.togglePlanStart(plan)
+                planDetail = plan.copy(isStarted = !plan.isStarted)
+            },
             onToggleCompletion = {
                 viewModel.togglePlanCompletion(plan)
-                planDetail = plan.copy(isCompleted = !plan.isCompleted)
+                planDetail = plan.copy(isCompleted = !plan.isCompleted, isStarted = if (!plan.isCompleted) true else plan.isStarted)
             },
             onCopy = {
                 planToCopy = plan
@@ -1786,6 +1791,7 @@ private fun PlanDetailDialog(
     zone: ZoneId,
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
+    onToggleStart: () -> Unit,
     onToggleCompletion: () -> Unit,
     onCopy: () -> Unit,
     onImageClick: (String) -> Unit
@@ -1818,34 +1824,11 @@ private fun PlanDetailDialog(
                     )
                 }
                 Column(modifier = Modifier.padding(24.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Text(
-                            text = plan.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (plan.isCompleted) colors.primaryContainer else colors.surfaceContainerHighest,
-                            contentColor = if (plan.isCompleted) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(onClick = onToggleCompletion)
-                        ) {
-                            Text(
-                                text = if (plan.isCompleted) "Selesai" else "Belum selesai",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
+                    Text(
+                        text = plan.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
 
                     Spacer(Modifier.height(6.dp))
 
@@ -1853,6 +1836,14 @@ private fun PlanDetailDialog(
                         text = "$dateText\nPukul $startTimeText – $endTimeText (${formatDuration(plan.durationMinutes)})",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    PlanDeliveryProgressIndicator(
+                        plan = plan,
+                        onToggleStart = onToggleStart,
+                        onToggleCompletion = onToggleCompletion
                     )
 
                     if (plan.location.isNotBlank()) {
