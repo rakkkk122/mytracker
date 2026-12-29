@@ -30,6 +30,13 @@ data class Budget(
     val endDate: LocalDate
 )
 
+data class WorkoutHistoryItem(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val url: String,
+    val title: String,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
 class UserPreferences(private val context: Context) {
 
     private val prefs = context.applicationContext
@@ -196,6 +203,69 @@ class UserPreferences(private val context: Context) {
         return list
     }
 
+    // --- Manajemen Riwayat Web Workout ---
+    fun getWorkoutHistory(): List<WorkoutHistoryItem> {
+        val jsonStr = prefs.getString(KEY_WORKOUT_HISTORY, null) ?: return emptyList()
+        return runCatching {
+            val jsonArray = org.json.JSONArray(jsonStr)
+            val list = mutableListOf<WorkoutHistoryItem>()
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                list.add(
+                    WorkoutHistoryItem(
+                        id = obj.optString("id", java.util.UUID.randomUUID().toString()),
+                        url = obj.getString("url"),
+                        title = obj.optString("title", ""),
+                        timestamp = obj.optLong("timestamp", System.currentTimeMillis())
+                    )
+                )
+            }
+            list.sortedByDescending { it.timestamp }
+        }.getOrElse { emptyList() }
+    }
+
+    fun addWorkoutHistory(url: String, title: String): List<WorkoutHistoryItem> {
+        if (url.isBlank() || url == "about:blank" || url.startsWith("data:")) return getWorkoutHistory()
+        val current = getWorkoutHistory().toMutableList()
+
+        val cleanTitle = if (title.isBlank()) url else title
+        val existingIndex = current.indexOfFirst { it.url == url }
+        if (existingIndex != -1) {
+            val item = current.removeAt(existingIndex)
+            current.add(0, item.copy(title = cleanTitle, timestamp = System.currentTimeMillis()))
+        } else {
+            current.add(0, WorkoutHistoryItem(url = url, title = cleanTitle, timestamp = System.currentTimeMillis()))
+        }
+
+        val trimmed = if (current.size > 100) current.take(100) else current
+        saveWorkoutHistory(trimmed)
+        return trimmed
+    }
+
+    fun deleteWorkoutHistoryItem(id: String): List<WorkoutHistoryItem> {
+        val current = getWorkoutHistory().filterNot { it.id == id }
+        saveWorkoutHistory(current)
+        return current
+    }
+
+    fun clearWorkoutHistory() {
+        prefs.edit().remove(KEY_WORKOUT_HISTORY).apply()
+    }
+
+    private fun saveWorkoutHistory(items: List<WorkoutHistoryItem>) {
+        val jsonArray = org.json.JSONArray()
+        items.forEach { item ->
+            val obj = org.json.JSONObject().apply {
+                put("id", item.id)
+                put("url", item.url)
+                put("title", item.title)
+                put("timestamp", item.timestamp)
+            }
+            jsonArray.put(obj)
+        }
+        prefs.edit().putString(KEY_WORKOUT_HISTORY, jsonArray.toString()).apply()
+    }
+
     companion object {
         const val KEY_NOTIFICATIONS = "notifications_enabled"
         const val KEY_DEFAULT_TONE = "default_alarm_tone"
@@ -205,6 +275,7 @@ class UserPreferences(private val context: Context) {
         const val KEY_WORKOUT_URL = "workout_url"
         const val DEFAULT_WORKOUT_URL = "https://darebee.com/"
         const val KEY_AD_BLOCKER_ENABLED = "ad_blocker_enabled"
+        const val KEY_WORKOUT_HISTORY = "workout_history"
 
         val KEY_DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
         val KEY_DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
